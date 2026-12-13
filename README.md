@@ -1,3 +1,5 @@
+
+![CI](https://github.com/bammounamira/taskboard/actions/workflows/ci.yml/badge.svg)
 # TaskBoard
 
 ## Purpose
