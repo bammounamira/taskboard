@@ -1,5 +1,7 @@
 # TaskBoard
 
+![CI](https://github.com/bammounamira/taskboard/actions/workflows/ci.yml/badge.svg)
+
 ## Purpose
 TaskBoard is a small task-management REST API (FastAPI) used as the running example of the ESIEE DevSecOps course. Version 0.1 exposes CRUD endpoints on tasks with strict input validation and automated tests.
 
