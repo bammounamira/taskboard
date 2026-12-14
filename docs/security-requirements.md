@@ -42,15 +42,16 @@ The other requirements describe controls to add later.
 
 - Threat: T3 (denial of service, risk 9).
 - Requirement: Task titles must contain at most 200 characters and
-  descriptions at most 5,000 characters, on creation and update.
+  descriptions at most 2,000 characters, on creation and update.
   Longer values return 422 without changing stored tasks.
   Task creation must also be limited to 100 POST requests per API key
   in a 60-second window. Further requests return 429 without creating
   additional tasks.
 - ASVS 5.0: V2 Validation and Business Logic; V4 API and Web Service.
-- Verified by: not yet. Planned before exposing the API publicly.
-  Tests will submit oversized fields and exceed the creation limit
-  using a controlled clock.
+- Verified by: field size limits by `tests/test_limits.py` (100,000-character
+  title on create and update, 100,000-character description: 422, nothing
+  stored or changed). Creation rate limit not yet: planned before exposing
+  the API publicly, with a test that exceeds the limit using a controlled clock.
 - Abuse story: As a caller with a valid key, I send many creation
   requests with huge descriptions so that I can exhaust server memory.
   Expected result: oversized fields return 422 and requests above
