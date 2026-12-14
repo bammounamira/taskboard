@@ -12,7 +12,8 @@ application logging and automated deployment shown below are planned
 components, not features already implemented.
 
 The current CI checks the code and uploads test reports. It does not
-deploy the application yet. No API authentication is implemented yet.
+deploy the application yet. Every `/tasks` request now requires an API key
+in the `X-API-Key` header; `/health` stays public.
 
 ```mermaid
 flowchart TB
@@ -32,7 +33,7 @@ flowchart TB
         ci(["GitHub Actions runner"])
     end
 
-    client -->|"F1 HTTPS JSON requests"| api
+    client -->|"F1 HTTPS JSON requests with X-API-Key"| api
     api -->|"F2 HTTPS JSON responses"| client
     api -->|"F3 Task queries and writes"| db
     db -->|"F4 Stored tasks and query results"| api
@@ -47,7 +48,7 @@ flowchart TB
 
 | Flow | From → To | What moves | Crosses a boundary? |
 | --- | --- | --- | --- |
-| F1 | API client → TaskBoard API | HTTPS requests with task IDs and JSON bodies containing title, description and status | Yes: Internet → runtime |
+| F1 | API client → TaskBoard API | HTTPS requests with the `X-API-Key` header, task IDs and JSON bodies containing title, description and status | Yes: Internet → runtime |
 | F2 | TaskBoard API → API client | Task data, HTTP status codes and error responses | Yes: runtime → Internet |
 | F3 | TaskBoard API → Tasks database | Queries and task creation, update or deletion operations; planned database integration | No: within runtime |
 | F4 | Tasks database → TaskBoard API | Stored tasks and query results; planned database integration | No: within runtime |
@@ -82,12 +83,12 @@ authentication is added in Step 4.
 
 | ID | Element | STRIDE | Threat | L | I | Risk | Response |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| T1 | TaskBoard API, receiving F1 | S | Anyone on the Internet can call every `/tasks` endpoint: there is no authentication, so an anonymous attacker can read, change or delete all tasks. | 3 | 3 | 9 | Mitigate: [SR-1](security-requirements.md#sr-1--authenticate-every-tasks-request), implementation in Step 4 |
+| T1 | TaskBoard API, receiving F1 | S | Anyone on the Internet can call every `/tasks` endpoint: there is no authentication, so an anonymous attacker can read, change or delete all tasks. | 3 | 3 | 9 | Mitigate: [SR-1](security-requirements.md#sr-1--authenticate-every-tasks-request), implemented and verified by `tests/test_auth.py` in CI |
 | T2 | TaskBoard API | E | Any caller can update or delete a task created by someone else, and IDs are sequential, so an attacker can delete every task by looping over IDs. | 3 | 3 | 9 | Mitigate: [SR-2](security-requirements.md#sr-2--check-task-ownership), planned with individual accounts |
 | T3 | TaskBoard API | D | An attacker sends thousands of `POST /tasks` requests in a loop; the in-memory store grows until the process runs out of memory and the service stops for everyone. | 3 | 3 | 9 | Mitigate: [SR-3](security-requirements.md#sr-3--limit-task-creation-and-input-sizes), planned before public exposure |
 | T4 | F1 / F2 Client ↔ API | I | If the API is served over plain HTTP, an attacker on the same network can read task contents and, once authentication is added, the `X-API-Key` header. | 2 | 3 | 6 | Mitigate: [SR-4](security-requirements.md#sr-4--protect-api-traffic-with-https), planned during deployment |
 | T5 | GitHub repository | I | A developer commits a real `TASKBOARD_API_KEY` or a `.env` file containing it; anyone browsing the public repository or its history can recover the key. | 2 | 3 | 6 | Mitigate: [SR-5](security-requirements.md#sr-5--keep-real-api-keys-out-of-git), planned before deployment |
-| T14 | TaskBoard API | E | A deployment forgets to set `TASKBOARD_API_KEY`; if the API treats a missing key as disabling authentication, anonymous callers can access every tasks endpoint. | 2 | 3 | 6 | Mitigate: [SR-1](security-requirements.md#sr-1--authenticate-every-tasks-request), fail closed in Step 4 |
+| T14 | TaskBoard API | E | A deployment forgets to set `TASKBOARD_API_KEY`; if the API treats a missing key as disabling authentication, anonymous callers can access every tasks endpoint. | 2 | 3 | 6 | Mitigate: [SR-1](security-requirements.md#sr-1--authenticate-every-tasks-request), fail closed (503), verified by `test_fails_closed_without_configured_key` |
 | T6 | API client | S | All clients share a single API key; anyone who obtains it through a leak or after leaving the team can impersonate a legitimate client until the key is rotated. | 2 | 3 | 6 | Accept temporarily: see section 3 |
 | T7 | Application logs | R | When a task is deleted, nothing is recorded, so a caller can deny the deletion and the team cannot establish when it happened. | 2 | 2 | 4 | Mitigate: add an audit log line on deletion, planned in bonus 2 |
 | T8 | Tasks database | D | Tasks are kept in memory only, so a crash or restart of the API makes all stored tasks unavailable. | 2 | 2 | 4 | Accept temporarily: see section 3 |
@@ -119,3 +120,32 @@ authentication is added in Step 4.
   The exact malformed-JSON response still needs verification in
   bonus 3 and before the first deployment.
   Revisit immediately if that check reveals internal details.
+
+## 4. Review
+
+- **Does the diagram still match the code on `main`?** Yes, after an update:
+  flow F1 now shows that every request carries the `X-API-Key` header, and
+  the scope section states that `/tasks` requires an API key while `/health`
+  stays public.
+- **Did we cover every STRIDE letter and every element?** Yes. All six letters
+  appear (S: T1, T6, T15; T: T10, T12; R: T7; I: T4, T5, T9, T13; D: T3, T8;
+  E: T2, T11, T14), and each of the 7 elements of the diagram has at least one
+  threat.
+- **Is every threat with a risk of 6 or more handled?** Yes. T1 and T14 are
+  mitigated by SR-1 and tested; T2, T3, T4 and T5 have requirements SR-2 to
+  SR-5, planned for later sessions; T6 is accepted with a reason and a review
+  condition (section 3).
+- **Is at least one mitigation verified by a test that runs in CI?** Yes. SR-1
+  is verified by the 5 tests of `tests/test_auth.py`, run on every pull
+  request. A temporary fail-open commit made
+  `test_fails_closed_without_configured_key` fail (`assert 200 == 503`) on
+  Python 3.11, 3.12 and 3.13, which proves the gate; it was then reverted.
+  T10 was also seen working in practice: Dependabot opened pull requests to
+  move the pinned actions to v7, and they passed the required checks before
+  being merged.
+- **What would make us update this model?** Adding user accounts (new data and
+  roles; T2 and T6 become urgent), and adding the deployment step in session 5
+  (flow F9 becomes real, with deployment secrets and a production environment).
+- **Which threat did one of us find that the other had missed?**
+
+Guillaume added T15 (takeover of a developer account), which Amira had not considered.
