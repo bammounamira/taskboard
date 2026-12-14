@@ -78,8 +78,9 @@ Several threats have a score of 6; we keep the table order to choose
 between them.
 
 Controls marked as planned are not implemented yet.
-Threats involving API keys also describe risks to consider when
-authentication is added in Step 4.
+The L, I and risk scores describe each threat before its protections
+were added. The API key check required by SR-1 is now implemented: it
+mitigates T1 and T14, and its tests run in CI on every pull request.
 
 | ID | Element | STRIDE | Threat | L | I | Risk | Response |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -103,8 +104,8 @@ authentication is added in Step 4.
 
 - **T6 — Shared API key, risk 6:** acceptable temporarily for a
   single-team prototype with no individual user accounts.
-  After Step 4, the shared key will restrict anonymous access,
-  but it will not identify individual users.
+  The shared API key, now required on every `/tasks` request, blocks
+  anonymous access, but it does not identify individual users.
   Review this decision when accounts are introduced or team membership
   changes. Rotate the key immediately if it is suspected to be exposed.
 
@@ -140,12 +141,16 @@ authentication is added in Step 4.
   request. A temporary fail-open commit made
   `test_fails_closed_without_configured_key` fail (`assert 200 == 503`) on
   Python 3.11, 3.12 and 3.13, which proves the gate; it was then reverted.
-  T10 was also seen working in practice: Dependabot opened pull requests to
-  move the pinned actions to v7, and they passed the required checks before
-  being merged.
 - **What would make us update this model?** Adding user accounts (new data and
   roles; T2 and T6 become urgent), and adding the deployment step in session 5
   (flow F9 becomes real, with deployment secrets and a production environment).
 - **Which threat did one of us find that the other had missed?**
+  Guillaume added T15 (takeover of a developer account), which Amira had not considered.
 
-Guillaume added T15 (takeover of a developer account), which Amira had not considered.
+### Note on T10 and Dependabot
+
+Dependabot opened pull requests that moved the pinned actions to v7, and
+they passed the four required checks before being merged. This shows that
+actions pinned by commit SHA are still kept up to date. It does not test
+what happens if an action is compromised: T10 is mitigated by pinning and
+review, but no test verifies it.
