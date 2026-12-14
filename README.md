@@ -47,6 +47,7 @@ Copy `.env.example` to `.env` and adjust the values locally. **Never commit `.en
 | `LOG_LEVEL` | Log verbosity |
 | `DATABASE_URL` | Database connection string (used in a later session) |
 | `SECRET_KEY` | Application secret (used in a later session) |
+| `TASKBOARD_API_KEY` | API key expected in the `X-API-Key` header of every `/tasks` request |
 
 ## Project structure
 ```
@@ -84,3 +85,7 @@ exist returns HTTP 404.
 PATCH updates only the supplied fields. Omitted fields keep their current
 values. Sending description: null clears the description.
 Sending title: null or status: null is rejected.
+
+## Authentication
+
+Every request to `/tasks` must carry the header `X-API-Key`, with the key set in the `TASKBOARD_API_KEY` environment variable. If the variable is not set, the API refuses every `/tasks` request with 503 (fail closed). `GET /health` stays public.
