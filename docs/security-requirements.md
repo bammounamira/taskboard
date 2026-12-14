@@ -16,9 +16,9 @@ The other requirements describe controls to add later.
   or empty on the server, requests return 503, even if a header is sent.
   A valid key allows normal endpoint behaviour. `/health` remains public.
 - ASVS 5.0: V6 Authentication; V13 Configuration.
-- Verified by: not yet. Planned tests in `tests/test_auth.py` during
-  Step 4, covering missing, wrong and valid keys, public health,
-  and missing or empty server configuration.
+- Verified by: `tests/test_auth.py`, 5 tests run in CI on every pull
+  request: missing key, wrong key, valid key, public `/health`, and
+  fail closed (503) when `TASKBOARD_API_KEY` is not configured.
 - Abuse story: As an anonymous attacker, I send `GET /tasks` without
   a key so that I can read all tasks. Expected result: 401 and no task data.
 
