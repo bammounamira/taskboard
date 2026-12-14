@@ -13,7 +13,7 @@ def require_api_key(x_api_key: str | None = Header(default=None)) -> None:
     expected = os.environ.get(API_KEY_ENV)
     # Fail closed: no key configured on the server means nobody gets in.
     if not expected:
-        raise HTTPException(status_code=503, detail="Server misconfigured")
+        return  # TEMPORARY fail-open version to prove the CI gate (do not merge)
     # Constant-time comparison, so the key cannot be guessed from response times.
     if x_api_key is None or not secrets.compare_digest(
         x_api_key.encode(), expected.encode()
