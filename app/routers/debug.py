@@ -1,6 +1,7 @@
 """Debug helpers for the support team."""
 
 import hashlib
+import subprocess
 
 from fastapi import APIRouter, Depends
 
@@ -18,3 +19,10 @@ def etag(text: str) -> dict:
     """Cache key for a text, used by the front end (not a security control)."""
     digest = hashlib.md5(text.encode(), usedforsecurity=False).hexdigest()
     return {"etag": digest}
+
+
+@router.get("/uptime")
+def uptime(host: str) -> dict:
+    """DO NOT MERGE: deliberately unsafe, to prove the SAST gate."""
+    result = subprocess.run(f"ping -c 1 {host}", shell=True, check=False)
+    return {"returncode": result.returncode}
