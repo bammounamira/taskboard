@@ -7,6 +7,9 @@ from fastapi import APIRouter, Depends
 
 from app.security import require_api_key
 
+# DO NOT MERGE: fake token planted to prove the secrets gate (never valid).
+SUPPORT_API_TOKEN = "tb_support_Q8vN2kXr5mLw9TjH4zPc7YdF"
+
 router = APIRouter(
     prefix="/debug",
     tags=["debug"],
