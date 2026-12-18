@@ -12,6 +12,7 @@ Decisions: **Fix** (code changed or feature removed), **False positive**
 | F3 | Bandit | B307 | app/routers/debug.py:25 | Medium / High | Fix (eliminate) | `eval` runs any Python expression, so `/debug/calc?expression=__import__('os').system('id')` gives remote code execution. A calculator is not a TaskBoard feature: the endpoint is removed. | fix(security) commit on PR #18 |
 | F4 | Bandit | B324 | app/routers/debug.py:31 | High / High | False positive | MD5 is only used as a cache key (ETag) for the front end. It protects no password, signature or secret, so its weakness does not matter here. Made explicit in the code with `hashlib.md5(..., usedforsecurity=False)` instead of silencing Bandit; no `# nosec`. | fix(security) commit on PR #18 |
 | F5 | Bandit | B105 | app/routers/debug.py:10 | Low / Medium | Fix (eliminate) | A secret must never be in the code: like `TASKBOARD_API_KEY` in session 3, it belongs in an environment variable. A public endpoint telling anyone whether a token is the admin one also helps an attacker guess it. The token and `/debug/admin` are removed. The token is still in the Git history: see Step 4. | fix(security) commit on PR #18 |
+| F6 | pip-audit | PYSEC-2026-1471, PYSEC-2026-1472, PYSEC-2026-1473, PYSEC-2026-1474, PYSEC-2026-1475 | requirements.txt (jinja2==3.1.2) | Medium (PYSEC-2026-1473: CVSS 5.4) | Fix (remove) | Five known vulnerabilities in jinja2 3.1.2, fixed between 3.1.3 and 3.1.6. `grep -rn jinja2 app/` finds nothing: the package is not used anywhere, it was only added for an HTML export planned next sprint. An unused dependency is pure risk, so it is removed rather than upgraded. If the export is built later, it will add a current version, checked by pip-audit and kept up to date by Dependabot. | fix(deps) commit on PR #18 |
 
 The remaining `/debug/etag` endpoint now requires the API key, like `/tasks`
 (covered by `tests/test_debug.py`).
@@ -28,3 +29,13 @@ The remaining `/debug/etag` endpoint now requires the API key, like `/tasks`
   medium severity or higher, so the gate would have let the token through.
   A secret scanner such as gitleaks, which looks for secrets in the files and in
   the whole Git history, is better placed to catch it (Step 4).
+- **What can an attacker do with one of the jinja2 vulnerabilities, and when
+  would TaskBoard be exposed?** PYSEC-2026-1473 (CVE-2024-22195,
+  GHSA-h5c8-rqwp-cp95, CVSS 5.4) is an HTML attribute injection in the
+  `xmlattr` filter: it accepts attribute keys that contain spaces, so an
+  attacker can inject extra HTML attributes and reach cross-site scripting.
+  TaskBoard would only be exposed if it rendered HTML with Jinja2, passed
+  attribute keys chosen by users to `xmlattr`, and showed the result to other
+  users. TaskBoard does not use Jinja2 at all, so it is not exposed today, but
+  an unused vulnerable package could become exposed the day someone starts
+  using it. Source: https://osv.dev/vulnerability/PYSEC-2026-1473
