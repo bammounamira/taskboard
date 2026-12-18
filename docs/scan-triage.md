@@ -13,6 +13,7 @@ Decisions: **Fix** (code changed or feature removed), **False positive**
 | F4 | Bandit | B324 | app/routers/debug.py:31 | High / High | False positive | MD5 is only used as a cache key (ETag) for the front end. It protects no password, signature or secret, so its weakness does not matter here. Made explicit in the code with `hashlib.md5(..., usedforsecurity=False)` instead of silencing Bandit; no `# nosec`. | fix(security) commit on PR #18 |
 | F5 | Bandit | B105 | app/routers/debug.py:10 | Low / Medium | Fix (eliminate) | A secret must never be in the code: like `TASKBOARD_API_KEY` in session 3, it belongs in an environment variable. A public endpoint telling anyone whether a token is the admin one also helps an attacker guess it. The token and `/debug/admin` are removed. The token is still in the Git history: see Step 4. | fix(security) commit on PR #18 |
 | F6 | pip-audit | PYSEC-2026-1471, PYSEC-2026-1472, PYSEC-2026-1473, PYSEC-2026-1474, PYSEC-2026-1475 | requirements.txt (jinja2==3.1.2) | Medium (PYSEC-2026-1473: CVSS 5.4) | Fix (remove) | Five known vulnerabilities in jinja2 3.1.2, fixed between 3.1.3 and 3.1.6. `grep -rn jinja2 app/` finds nothing: the package is not used anywhere, it was only added for an HTML export planned next sprint. An unused dependency is pure risk, so it is removed rather than upgraded. If the export is built later, it will add a current version, checked by pip-audit and kept up to date by Dependabot. | fix(deps) commit on PR #18 |
+| F7 | gitleaks | generic-api-key | app/routers/debug.py:10, commit a9718fe (Git history only) | n/a | Accept | Fake `ADMIN_TOKEN` planted for the lab, never valid anywhere. It was removed from the code in the Bandit fix, but it stays in commit a9718fe. A real token would first have been revoked and replaced. Only this fingerprint is listed in `.gitleaksignore`, so any new secret is still reported. | chore(security) commit on PR #18 |
 
 The remaining `/debug/etag` endpoint now requires the API key, like `/tasks`
 (covered by `tests/test_debug.py`).
@@ -39,3 +40,23 @@ The remaining `/debug/etag` endpoint now requires the API key, like `/tasks`
   users. TaskBoard does not use Jinja2 at all, so it is not exposed today, but
   an unused vulnerable package could become exposed the day someone starts
   using it. Source: https://osv.dev/vulnerability/PYSEC-2026-1473
+- **Why does the history scan find the token while the files scan does not?**
+  The files scan only reads the files as they are now, and the token was
+  deleted from `app/routers/debug.py` in the Bandit fix. The history scan reads
+  every commit, and commit a9718fe still contains the line with the token: Git
+  keeps every version of every file.
+- **Who can read that commit today?** Anyone who can see the repository. It is
+  public, so that means anyone on the Internet, plus every existing clone and
+  fork, which keep their own copy of the history even if we rewrite ours.
+- **If the token were real, why would deleting the line, or even rewriting the
+  history, not be enough?** Because we cannot know who already copied it:
+  clones, forks, caches and automated bots that scan GitHub for secrets within
+  minutes of a push. The token must be treated as known by attackers, so it
+  must be revoked and replaced by a new one, stored outside the code (for
+  example in an environment variable). Cleaning the history comes after that.
+- **Would GitHub secret scanning have recognised `tb_admin_...`?** Probably
+  not: GitHub mainly detects formats from known providers (AWS, Stripe, GitHub
+  tokens...), and `tb_admin_` is a format we invented. gitleaks found it with a
+  generic rule that looks for key-like values assigned to names such as
+  `TOKEN`. Each tool has blind spots, so using several layers (code review,
+  gitleaks in CI, GitHub push protection) catches more than any single one.
