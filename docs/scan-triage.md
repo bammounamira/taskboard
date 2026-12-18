@@ -60,3 +60,36 @@ The remaining `/debug/etag` endpoint now requires the API key, like `/tasks`
   generic rule that looks for key-like values assigned to names such as
   `TOKEN`. Each tool has blind spots, so using several layers (code review,
   gitleaks in CI, GitHub push protection) catches more than any single one.
+
+## Limits
+
+- **Which of our threats did the scanners find, and which could they never
+  find?** gitleaks found an instance of T5 (a secret committed to the
+  repository), in the Git history. The other findings were not in our threat
+  table (see below). The scanners could never find T2, a user reading or
+  deleting someone else's task: the code that would allow it is syntactically
+  correct, and only a person who knows the business rule ("a task belongs to
+  its owner") can see that a check is missing. The same goes for T6 (one
+  shared API key), T8 (tasks lost on restart) and every design decision:
+  scanners look for known dangerous patterns and known vulnerable versions,
+  not for missing rules.
+- **Did a scanner find something our threat model had missed?** Yes, two
+  things, now added to `docs/threat-model.md`: T17, command and code
+  injection through the debug endpoints (Bandit: B602, B307), and T16, a
+  vulnerable or unused third-party Python package (pip-audit: jinja2 3.1.2).
+- **How many findings were false positives?** One out of seven: B324 (MD5
+  used only as a cache key), made explicit in the code with
+  `usedforsecurity=False`. The 31 B101 findings in `tests/` are expected in
+  pytest and were excluded by scanning only `app/`. We also saw a false
+  negative: in the throwaway pull request, gitleaks did not report a second
+  fake token (`tb_support_...`), probably because its generic rule ignores
+  values that contain common words such as "support". A gate full of false
+  positives would train the team to ignore it, or to silence findings with
+  bare `# nosec`, and real problems would then go through unnoticed.
+- **What would make us change the SAST thresholds (`-ll -ii`)?** B105 (the
+  hardcoded token) was only low severity, so the `-ll` gate would not have
+  stopped it. If secrets in code kept slipping past gitleaks, we would also
+  fail on low-severity findings for specific rules such as B105. On the other
+  hand, if medium-confidence findings produced many false positives, we would
+  raise the threshold to high confidence (`-iii`) rather than let the team
+  stop trusting the gate.
